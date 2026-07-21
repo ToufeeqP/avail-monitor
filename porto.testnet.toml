@@ -1,0 +1,30 @@
+# avail-monitor — Avail Turing (testnet) deployment on porto.
+# Read-only chain monitor (chain-monitor subcommand): alerts on short epochs/eras
+# and validator-set changes via a Slack incoming webhook. Set the porto.toml path
+# to porto.testnet.toml at apps:create (or via the remote :path suffix).
+
+service_level = "testnet"
+
+# Real HTTP health endpoint: warp GET /health -> "OK" on 3030. Keep it internal
+# (public=false) — no need to expose it. The port MUST match the container's
+# health-port (3030); porto always renders a Service, and now it has a real endpoint.
+[network]
+port   = 3030
+public = false
+
+[resources]
+cpu_request    = "100m"
+cpu_limit      = "1000m"
+memory_request = "256Mi"   # subxt/substrate types need headroom; the 64Mi default OOMs
+memory_limit   = "512Mi"
+
+[env]
+RUST_LOG = "info"
+WS_URL   = "wss://turing-rpc.avail.so/ws"   # authoritative — the binary reads this (structopt env)
+
+# Slack incoming-webhook URL from AWS SSM Parameter Store. porto wraps this path in
+# ref+awsssm:// at deploy (the value never passes through porto). The SSM parameter
+# MUST exist before deploy or vals resolution fails the deploy — comment this block
+# out to run log-only until the webhook is provisioned.
+[secrets]
+SLACK_WEBHOOK_URL = "/porto/testnet/avail-monitor/slack-webhook-url"
