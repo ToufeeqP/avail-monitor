@@ -3,7 +3,8 @@ use structopt::StructOpt;
 
 #[derive(Debug, StructOpt)]
 pub struct Opts {
-    #[structopt(long, default_value = "ws://127.0.0.1:9944")]
+    /// WebSocket RPC endpoint (env: WS_URL)
+    #[structopt(long, env = "WS_URL", default_value = "ws://127.0.0.1:9944")]
     pub ws: String,
 
     #[structopt(long, default_value = "3030")]
@@ -33,13 +34,9 @@ pub enum Command {
         #[structopt(help = "Block number at which epoch started")]
         block_id: u32,
     },
-    /// Monitors chain to determine number of blocks produced in an epoch/era when it ends
-    ChainMonitor {
-        /// Optional Slack channel ID. If specified, chain information will be posted to Slack.
-        /// Ensure the SLACK_TOKEN env is set.
-        #[structopt(short, long)]
-        channel_id: Option<String>,
-    },
+    /// Monitors chain to determine number of blocks produced in an epoch/era when it ends.
+    /// Posts alerts to the Slack incoming webhook in SLACK_WEBHOOK_URL (skips if unset).
+    ChainMonitor,
 }
 
 // #[subxt::subxt(runtime_metadata_path = "./artifacts/polkadot_metadata.scale")]

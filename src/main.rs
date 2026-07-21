@@ -12,6 +12,10 @@ use warp::Filter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize logging (controlled by RUST_LOG) — without this, all info!/warn!/error!
+    // output is silently dropped, leaving the k8s pod with no observable logs.
+    env_logger::init();
+
     let opts = Opts::from_args();
 
     // Health check endpoint
@@ -46,8 +50,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::SecondaryAuthors { block_id } => {
             secondary_authors::find_secondary_authors(block_id).await?;
         }
-        Command::ChainMonitor { channel_id } => {
-            epoch_blocks::monitor_chain(channel_id).await?;
+        Command::ChainMonitor => {
+            epoch_blocks::monitor_chain().await?;
         }
     }
 

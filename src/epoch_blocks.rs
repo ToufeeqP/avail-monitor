@@ -9,7 +9,7 @@ use crate::utils::{
     AvailConfig, Opts,
 };
 use anyhow::Result;
-use log::{error, info};
+use log::{error, info, warn};
 use paste::paste;
 use reqwest::Client;
 use serde_json::json;
@@ -103,7 +103,7 @@ async fn blocks_in_epoch(rpc_client: RpcClient, n: u32) -> Result<Vec<(u64, u32)
 
 /// Monitors the chain and prints block counts when an epoch/era ends
 // TODO: handle epoch 0
-pub async fn monitor_chain(channel_id: Option<String>) -> Result<()> {
+pub async fn monitor_chain() -> Result<()> {
     let args = Opts::from_args();
     let rpc_client = RpcClient::from_url(args.ws.clone()).await?;
     let client = OnlineClient::<AvailConfig>::from_rpc_client(rpc_client.clone()).await?;
@@ -129,9 +129,7 @@ pub async fn monitor_chain(channel_id: Option<String>) -> Result<()> {
                     "Epoch {} ended! Total blocks produced: {}",
                     last_epoch.0, last_epoch.1
                 );
-                if let Some(ref channel) = channel_id {
-                    post_to_slack(&message, channel).await?;
-                }
+                post_to_slack(&message).await?;
                 info!("{}", message);
             }
         }
@@ -145,9 +143,7 @@ pub async fn monitor_chain(channel_id: Option<String>) -> Result<()> {
                     "Era {} ended! Total blocks produced: {}",
                     era_index, total_blocks
                 );
-                if let Some(ref channel) = channel_id {
-                    post_to_slack(&message, channel).await?;
-                }
+                post_to_slack(&message).await?;
                 info!("{}", message);
             }
 
@@ -190,9 +186,7 @@ pub async fn monitor_chain(channel_id: Option<String>) -> Result<()> {
                     added,
                     removed
                 );
-                if let Some(ref channel) = channel_id {
-                    post_to_slack(&change_message, channel).await?;
-                }
+                post_to_slack(&change_message).await?;
                 println!("{}", change_message);
             }
         }
@@ -216,20 +210,24 @@ async fn fetch_validators(
     Ok(validator_hash_set)
 }
 
-async fn post_to_slack(message: &str, channel_id: &str) -> Result<()> {
-    let slack_token = env::var("SLACK_TOKEN").unwrap_or_else(|_| "MAYBE_DEFAULT".to_string());
+async fn post_to_slack(message: &str) -> Result<()> {
+    // Slack incoming-webhook URL, injected from SSM via SLACK_WEBHOOK_URL.
+    let webhook_url = env::var("SLACK_WEBHOOK_URL").unwrap_or_default();
+    if webhook_url.is_empty() {
+        warn!("SLACK_WEBHOOK_URL not set; skipping Slack notification");
+        return Ok(());
+    }
 
     let client = Client::new();
 
-    let payload = json!({
-        "channel": channel_id,
-        "text": message,
-    });
+    // Tag every alert with `--from porto` so it's distinguishable from the server
+    // copy running in parallel. Incoming webhooks take a simple { "text": ... };
+    // the channel is fixed by the webhook itself, so no channel/token is needed.
+    let payload = json!({ "text": format!("{message} --from porto") });
 
-    // Send the POST request to Slack Web API
+    // POST the message to the Slack incoming webhook
     let response = client
-        .post("https://slack.com/api/chat.postMessage")
-        .bearer_auth(slack_token)
+        .post(&webhook_url)
         .json(&payload)
         .send()
         .await?;
