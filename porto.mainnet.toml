@@ -13,6 +13,12 @@ service_level = "mainnet"
 port   = 3030
 public = false
 
+# Run one monitor at a time to avoid duplicate Slack alerts during rollouts.
+# Porto uses health_path for readiness. Configure liveness in helm-values.
+[deploy]
+strategy    = "recreate"
+health_path = "/health"
+
 [resources]
 cpu_request    = "100m"
 cpu_limit      = "1000m"
