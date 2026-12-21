@@ -7,11 +7,17 @@
 # hand — nothing auto-merges. Creating the app also requires porto admin access.
 service_level = "mainnet"
 
-# Real HTTP health endpoint: warp GET /health -> "OK" on 3030. Keep it internal
-# (public=false). The port MUST match the container's health-port (3030).
+# Internal GET /health returns 200 for recent finalized progress and 503
+# during startup or after 120s without progress. Match --health-port.
 [network]
 port   = 3030
 public = false
+
+# Run one monitor at a time to avoid duplicate Slack alerts during rollouts.
+# Porto uses health_path for readiness. Configure liveness in helm-values.
+[deploy]
+strategy    = "recreate"
+health_path = "/health"
 
 [resources]
 cpu_request    = "100m"
