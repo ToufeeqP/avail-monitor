@@ -103,7 +103,7 @@ async fn blocks_in_epoch(rpc_client: RpcClient, n: u32) -> Result<Vec<(u64, u32)
 
 /// Monitors the chain and prints block counts when an epoch/era ends
 // TODO: handle epoch 0
-pub async fn monitor_chain() -> Result<()> {
+pub async fn monitor_chain(status: crate::health::MonitorStatus) -> Result<()> {
     let args = Opts::from_args();
     let rpc_client = RpcClient::from_url(args.ws.clone()).await?;
     let client = OnlineClient::<AvailConfig>::from_rpc_client(rpc_client.clone()).await?;
@@ -190,9 +190,10 @@ pub async fn monitor_chain() -> Result<()> {
                 println!("{}", change_message);
             }
         }
+        status.record(block.number(), block.hash());
     }
 
-    Ok(())
+    anyhow::bail!("Finalized block subscription ended")
 }
 
 async fn fetch_validators(
@@ -226,11 +227,7 @@ async fn post_to_slack(message: &str) -> Result<()> {
     let payload = json!({ "text": format!("{message} --from porto") });
 
     // POST the message to the Slack incoming webhook
-    let response = client
-        .post(&webhook_url)
-        .json(&payload)
-        .send()
-        .await?;
+    let response = client.post(&webhook_url).json(&payload).send().await?;
 
     let status = response.status();
     if status.is_success() {

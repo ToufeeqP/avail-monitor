@@ -1,14 +1,15 @@
 mod avail_api;
 mod epoch_blocks;
+mod health;
 mod secondary_authors;
 mod traverse_chain;
 pub mod utils;
 
+use health::MonitorStatus;
 use log::info;
 use std::net::SocketAddr;
 use structopt::StructOpt;
 use utils::{Command, Opts};
-use warp::Filter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -18,8 +19,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let opts = Opts::from_args();
 
-    // Health check endpoint
-    let health_route = warp::path!("health").map(|| warp::reply::json(&"OK"));
+    let monitoring = matches!(opts.command, Command::ChainMonitor);
+    let status = MonitorStatus::default();
+    let health_route = health::route(monitoring.then(|| status.clone()));
 
     // Start the health check server
     let mut health_port = opts.health_port;
@@ -32,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 tokio::spawn(server);
                 break;
             }
+            Err(err) if monitoring => return Err(err.into()),
             Err(_) => {
                 health_port += 1;
                 addr = ([0, 0, 0, 0], health_port).into();
@@ -53,7 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             secondary_authors::find_secondary_authors(block_id).await?;
         }
         Command::ChainMonitor => {
-            epoch_blocks::monitor_chain().await?;
+            epoch_blocks::monitor_chain(status).await?;
         }
     }
 

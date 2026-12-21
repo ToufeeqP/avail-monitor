@@ -73,20 +73,43 @@ The tool supports the following commands:
 ./target/release/avail-monitor --ws ws://127.0.0.1:9944 chain-monitor
 ```
 
-Optionally, you can send updates to Slack by providing a CHANNEL-ID and setting the SLACK_TOKEN env:
-
-```bash
-SLACK_TOKEN="your-slack-token" ./target/release/avail-monitor chain-monitor --channel-id <CHANNEL-ID>
-```
+Set `SLACK_WEBHOOK_URL` to enable Slack alerts.
 
 ### Health Check
 
-The tool includes a health check endpoint that can be used to verify if it is running. By default, the health check server runs on port `3030`. You can specify a different port using the `--health-port` option.
+For `chain-monitor`, check finalized block progress with
+`curl -i http://localhost:3030/health`. Use `--health-port` before the
+subcommand to change the port. The monitor exits if that port is unavailable.
 
-Example:
+| HTTP | JSON status | Meaning |
+| --- | --- | --- |
+| 503 | `starting` | No finalized block has finished processing since startup. |
+| 200 | `healthy` | A newer finalized block finished processing within the last 120 seconds. |
+| 503 | `stale` | No advance for at least 120 seconds. |
 
-```bash
-./target/release/avail-monitor --health-port 3031 chain-monitor
+The JSON field `last_tracked_block` starts as `null`, then reports `number`,
+`hash`, `tracked_at_unix_seconds` and `seconds_since_last_block`. Progress
+updates after event handling and any Slack calls finish. A finality pause
+or RPC outage can also cause a stale response. One-shot commands keep their
+existing HTTP 200 response with the JSON string `"OK"`.
+
+Example Kubernetes container probes (adjust the startup budget for your RPC):
+
+```yaml
+startupProbe:
+  httpGet:
+    path: /health
+    port: 3030
+  periodSeconds: 10
+  failureThreshold: 18
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 3030
+  periodSeconds: 10
+  failureThreshold: 3
 ```
 
-You can check the health status by making a request to `http://localhost:3031/health`. The endpoint will return `OK` if the tool is running.
+Check the rendered deployment for these HTTP probes. A TCP port check
+can succeed while block processing is stalled. Repeated liveness failures
+trigger a container restart. Keep this endpoint internal.

@@ -5,9 +5,8 @@
 
 service_level = "testnet"
 
-# Real HTTP health endpoint: warp GET /health -> "OK" on 3030. Keep it internal
-# (public=false) — no need to expose it. The port MUST match the container's
-# health-port (3030); porto always renders a Service, and now it has a real endpoint.
+# Internal GET /health returns 200 for recent finalized progress and 503
+# during startup or after 120s without progress. Match --health-port.
 [network]
 port   = 3030
 public = false
