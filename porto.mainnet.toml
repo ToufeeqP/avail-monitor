@@ -1,0 +1,32 @@
+# avail-monitor — Avail MAINNET deployment on porto.
+# Read-only chain monitor (chain-monitor subcommand): alerts on short epochs/eras
+# and validator-set changes via a Slack incoming webhook.
+# Point the mainnet porto app at this file (porto.toml path = porto.mainnet.toml).
+
+# mainnet: every write (deploy, config, secret) opens a PR that must be merged by
+# hand — nothing auto-merges. Creating the app also requires porto admin access.
+service_level = "mainnet"
+
+# Real HTTP health endpoint: warp GET /health -> "OK" on 3030. Keep it internal
+# (public=false). The port MUST match the container's health-port (3030).
+[network]
+port   = 3030
+public = false
+
+[resources]
+cpu_request    = "100m"
+cpu_limit      = "1000m"
+memory_request = "256Mi"   # subxt/substrate types need headroom; the 64Mi default OOMs
+memory_limit   = "512Mi"
+
+[env]
+RUST_LOG = "info"
+# CONFIRM: mainnet RPC endpoint. Guessed from the turing pattern (turing-rpc.avail.so).
+# Replace with the real mainnet or internal in-cluster RPC if it differs.
+WS_URL   = "wss://mainnet-rpc.avail.so/ws"
+
+# Slack incoming-webhook URL from AWS SSM Parameter Store (mainnet path). porto wraps
+# it in ref+awsssm:// at deploy (value never passes through porto). The SSM parameter
+# MUST exist before deploy or vals resolution fails — comment out for a log-only push.
+[secrets]
+SLACK_WEBHOOK_URL = "/porto/mainnet/avail-monitor/slack-webhook-url"

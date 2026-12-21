@@ -12,6 +12,10 @@ use warp::Filter;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // Initialize logging (controlled by RUST_LOG) — without this, all info!/warn!/error!
+    // output is silently dropped, leaving the k8s pod with no observable logs.
+    env_logger::init();
+
     let opts = Opts::from_args();
 
     // Health check endpoint
@@ -20,16 +24,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Start the health check server
     let mut health_port = opts.health_port;
     let mut addr: SocketAddr = ([0, 0, 0, 0], health_port).into();
-    let mut bound = false;
 
-    while !bound {
-        if let Ok(_) = tokio::net::TcpListener::bind(addr).await {
-            info!("Health check server running on port {}", health_port);
-            tokio::spawn(warp::serve(health_route.clone()).run(addr));
-            bound = true;
-        } else {
-            health_port += 1;
-            addr = ([0, 0, 0, 0], health_port).into();
+    loop {
+        match warp::serve(health_route.clone()).try_bind_ephemeral(addr) {
+            Ok((_, server)) => {
+                info!("Health check server running on port {}", health_port);
+                tokio::spawn(server);
+                break;
+            }
+            Err(_) => {
+                health_port += 1;
+                addr = ([0, 0, 0, 0], health_port).into();
+            }
         }
     }
 
@@ -46,8 +52,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::SecondaryAuthors { block_id } => {
             secondary_authors::find_secondary_authors(block_id).await?;
         }
-        Command::ChainMonitor { channel_id } => {
-            epoch_blocks::monitor_chain(channel_id).await?;
+        Command::ChainMonitor => {
+            epoch_blocks::monitor_chain().await?;
         }
     }
 
